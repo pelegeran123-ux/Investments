@@ -10,7 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&display=swap" rel="stylesheet">
   <style>
     :root { --bg: #0a0a0c; --card: #121215; --border: #2a2a30; --profit: #00e676; --loss: #ff5252; --accent: #d4af37; }
-    /* שינוי ל-flex-col במובייל ו-row במסכים גדולים */
     body { background-color: var(--bg); color: #fff; font-family: 'Heebo', sans-serif; margin: 0; padding: 0; overflow-x: hidden; height: 100vh; width: 100vw; display: flex; flex-direction: column; }
     @media (min-width: 768px) { body { flex-direction: row; overflow: hidden; } }
     
@@ -32,13 +31,11 @@
     .node-value { font-weight: 700; color: #eeeeee; text-shadow: 1px 1px 3px rgba(0,0,0,0.9); margin-top: 4px; }
     .custom-tooltip { position: absolute; text-align: center; padding: 10px 14px; font-size: 14px; background: rgba(15, 15, 20, 0.95); color: #fff; border: 1px solid #444; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 100; box-shadow: 0 5px 15px rgba(0,0,0,0.5); font-family: 'Heebo', sans-serif; }
     
-    input[type=text] { outline: none; }
+    input, select { outline: none; }
     
-    /* עיצוב סקרולבר למובייל ומחשב */
     ::-webkit-scrollbar { width: 4px; height: 4px; }
     ::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
     
-    /* הסתרת סקרולבר בתפריט צד במובייל למראה נקי */
     .hide-scroll::-webkit-scrollbar { display: none; }
     .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
@@ -48,10 +45,16 @@
   <div id="loader"><div class="spinner mb-4"></div><div class="text-sm font-bold text-gray-400">טוען נתונים...</div></div>
   
   <aside class="sidebar p-4 md:p-5 shrink-0 w-full md:w-[280px] h-auto md:h-full border-b md:border-b-0 md:border-l border-[#333]">
-    <h1 class="text-xl md:text-2xl font-black text-white mb-2 md:mb-6 border-b border-[#333] pb-2 md:pb-4 leading-tight flex justify-between items-center md:block">
-      <span>תיק השקעות</span>
-      <span style="color:var(--accent)" class="md:block">רגב ופלג</span>
-    </h1>
+    <div class="border-b border-[#333] pb-4 mb-4">
+      <h1 class="text-xl md:text-2xl font-black text-white mb-2 leading-tight flex justify-between items-center md:block">
+        <span>תיק השקעות</span>
+        <span style="color:var(--accent)" class="md:block">רגב ופלג</span>
+      </h1>
+      <!-- NEW: Add Transaction Button -->
+      <button onclick="openTxModal()" class="w-full bg-[#1a1a22] border border-[#444] hover:bg-[#252530] text-blue-400 font-bold py-2 px-4 rounded transition flex justify-center items-center gap-2">
+        <span>+</span> תיעוד פעולה
+      </button>
+    </div>
     <div id="sidebar-assets" class="flex flex-row md:flex-col gap-3 overflow-x-auto md:overflow-y-auto pb-2 md:pb-0 hide-scroll snap-x"></div>
   </aside>
 
@@ -120,6 +123,57 @@
   </main>
   
   <div id="tooltip" class="custom-tooltip"></div>
+
+  <!-- NEW: Transaction Modal UI Component -->
+  <div id="tx-modal" class="hidden fixed inset-0 bg-black/90 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="premium-card w-full max-w-lg p-6 relative border border-[#444] shadow-2xl">
+      <button onclick="closeTxModal()" class="absolute top-4 left-4 text-gray-400 hover:text-white transition text-2xl leading-none">&times;</button>
+      <h2 class="text-xl font-black mb-5 text-blue-400 border-b border-[#333] pb-2">תיעוד פעולת מסחר חדשה</h2>
+      
+      <form id="tx-form" onsubmit="submitTransaction(event)" class="flex flex-col gap-4">
+        
+        <div class="flex gap-3">
+          <div class="flex-1">
+            <label class="block text-xs font-bold text-gray-400 mb-1">תאריך ביצוע</label>
+            <input type="date" id="tx-date" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+          </div>
+          <div class="flex-1">
+            <label class="block text-xs font-bold text-gray-400 mb-1">סוג פעולה</label>
+            <select id="tx-type" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+              <option value="קניה">קניה</option>
+              <option value="מכירה">מכירה</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-gray-400 mb-1">נייר ערך</label>
+          <select id="tx-asset" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+            <!-- Options will be injected via JS -->
+          </select>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-400 mb-1">כמות</label>
+            <input type="number" step="any" min="0.000001" id="tx-qty" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-400 mb-1">שער ביצוע</label>
+            <input type="number" step="any" min="0.000001" id="tx-rate" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-400 mb-1">עמלה</label>
+            <input type="number" step="any" min="0" value="0" id="tx-fee" required class="w-full bg-[#0a0a0c] border border-[#444] rounded p-2.5 text-white focus:border-blue-500 transition">
+          </div>
+        </div>
+
+        <button type="submit" id="tx-submit-btn" class="mt-4 w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded transition shadow-lg flex justify-center items-center">
+          שמור פעולה בתיק
+        </button>
+      </form>
+    </div>
+  </div>
   
   <script>
     let globalData = null, currentChart = null;
@@ -155,6 +209,77 @@
       
       renderSidebar(); 
       renderTree();
+
+      // NEW: Populate the Transaction Modal Asset Dropdown
+      populateTransactionAssetsDropdown(data.assets);
+    }
+
+    // NEW: Functions to handle the Transaction Modal Logic
+    function openTxModal() {
+      // Default to today's date
+      document.getElementById('tx-date').valueAsDate = new Date();
+      // Reset form standard values
+      document.getElementById('tx-qty').value = '';
+      document.getElementById('tx-rate').value = '';
+      document.getElementById('tx-fee').value = '0';
+      document.getElementById('tx-submit-btn').disabled = false;
+      document.getElementById('tx-submit-btn').innerText = 'שמור פעולה בתיק';
+      
+      document.getElementById('tx-modal').classList.remove('hidden');
+    }
+
+    function closeTxModal() {
+      document.getElementById('tx-modal').classList.add('hidden');
+    }
+
+    function populateTransactionAssetsDropdown(assets) {
+      const select = document.getElementById('tx-asset');
+      select.innerHTML = '<option value="" disabled selected>בחר/י נייר מתוך התיק...</option>';
+      assets.forEach(a => {
+        select.innerHTML += `<option value="${a.name}" data-ticker="${a.ticker}">${a.name} (${a.ticker})</option>`;
+      });
+    }
+
+    function submitTransaction(e) {
+      e.preventDefault();
+      
+      const btn = document.getElementById('tx-submit-btn');
+      btn.disabled = true;
+      btn.innerHTML = `<div class="spinner !w-5 !h-5 !border-2 ml-2"></div> רושם פעולה בגיליון...`;
+
+      const selectEl = document.getElementById('tx-asset');
+      const selectedOption = selectEl.options[selectEl.selectedIndex];
+
+      const txData = {
+        date: document.getElementById('tx-date').value,
+        type: document.getElementById('tx-type').value,
+        assetName: selectEl.value,
+        ticker: selectedOption.dataset.ticker,
+        quantity: document.getElementById('tx-qty').value,
+        rate: document.getElementById('tx-rate').value,
+        fee: document.getElementById('tx-fee').value
+      };
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          if(res.success) {
+            alert('הפעולה נשמרה בתיק בהצלחה! הנתונים מתעדכנים כעת...');
+            closeTxModal();
+            // Show main loader while pulling fresh data
+            document.getElementById('loader').style.display = 'flex';
+            google.script.run.withSuccessHandler(init).getPortfolioData();
+          } else {
+            alert('שגיאה בשמירת הנתונים:\n' + res.error);
+            btn.disabled = false;
+            btn.innerText = 'שמור פעולה בתיק';
+          }
+        })
+        .withFailureHandler((err) => {
+          alert('שגיאת תקשורת עם השרת: ' + err.message);
+          btn.disabled = false;
+          btn.innerText = 'שמור פעולה בתיק';
+        })
+        .logTransaction(txData);
     }
 
     function formatInput(el) {
@@ -197,7 +322,6 @@
       const container = document.getElementById('sidebar-assets'); container.innerHTML = '';
       globalData.assets.sort((a,b) => b.netValue - a.netValue).forEach(a => {
         const div = document.createElement('div');
-        // העיצוב מתאים למובייל (כרטיסיה אופקית) ולמחשב (רשימה)
         div.className = "p-3 rounded bg-[#1a1a22] border border-[#333] flex flex-col md:flex-row justify-between items-start md:items-center cursor-pointer hover:bg-[#252530] transition-colors min-w-[160px] md:min-w-0 shrink-0 snap-center";
         div.onclick = () => showDetail(a);
         let rec = recommendedBuys[a.name];
@@ -216,11 +340,9 @@
         .style('left', d => d.x0+'px').style('top', d => d.y0+'px').style('width', d => Math.max(0, d.x1-d.x0)+'px').style('height', d => Math.max(0, d.y1-d.y0)+'px')
         .style('background', d => getTreemapColor(d.data.m)).on('click', (e, d) => showDetail(d.data.raw));
       
-      // הטקסט בתוך הריבועים מתאים גודל למובייל מול מחשב
       nodes.html(d => `<div class="flex flex-col items-center justify-center w-full h-full p-1 text-center overflow-hidden"><div class="node-label text-[10px] md:text-sm truncate w-full">${d.data.name}</div><div class="node-value text-[9px] md:text-xs truncate w-full">${fmt(d.data.value)} | <span dir="ltr">${fmtP(d.data.m)}</span></div></div>`);
     }
 
-    // מאזין לשינוי גודל מסך לרינדור מחדש של מפת העץ
     window.addEventListener('resize', () => {
       if (!document.getElementById('view-overview').classList.contains('hidden') && globalData) renderTree();
     });
