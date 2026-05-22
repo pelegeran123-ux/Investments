@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>תיק השקעות רגב ופלג</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #0a0a0c; --card: #121215; --border: #2a2a30; --profit: #00e676; --loss: #ff5252; --accent: #d4af37; }
+    /* שינוי ל-flex-col במובייל ו-row במסכים גדולים */
+    body { background-color: var(--bg); color: #fff; font-family: 'Heebo', sans-serif; margin: 0; padding: 0; overflow-x: hidden; height: 100vh; width: 100vw; display: flex; flex-direction: column; }
+    @media (min-width: 768px) { body { flex-direction: row; overflow: hidden; } }
+    
+    .sidebar { background-color: #0d0d12; border-left: 1px solid var(--border); display: flex; flex-direction: column; z-index: 10; }
+    .main-content { flex: 1; display: flex; flex-direction: column; position: relative; overflow-y: auto; }
+    @media (min-width: 768px) { .main-content { overflow: hidden; } }
+
+    .premium-card { background-color: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+    #loader { position: absolute; inset: 0; background-color: #0a0a0c; display: flex; align-items: center; justify-content: center; z-index: 100; flex-direction: column; }
+    .spinner { border: 4px solid rgba(255,255,255,0.1); border-top-color: var(--profit); border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    #treemap-container { position: relative; width: 100%; height: 100%; min-height: 400px; }
+    @media (min-width: 768px) { #treemap-container { min-height: 0; height: calc(100% - 40px); } }
+    
+    .node { box-sizing: border-box; position: absolute; overflow: hidden; border: 1px solid rgba(0,0,0,0.8); cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: all 0.2s ease; }
+    .node:hover { filter: brightness(1.25); border: 2px solid #fff; z-index: 10; }
+    .node-label { font-weight: 900; text-align: center; color: #ffffff; text-shadow: 1px 1px 3px rgba(0,0,0,0.9); line-height: 1.2; }
+    .node-value { font-weight: 700; color: #eeeeee; text-shadow: 1px 1px 3px rgba(0,0,0,0.9); margin-top: 4px; }
+    .custom-tooltip { position: absolute; text-align: center; padding: 10px 14px; font-size: 14px; background: rgba(15, 15, 20, 0.95); color: #fff; border: 1px solid #444; border-radius: 6px; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 100; box-shadow: 0 5px 15px rgba(0,0,0,0.5); font-family: 'Heebo', sans-serif; }
+    
+    input[type=text] { outline: none; }
+    
+    /* עיצוב סקרולבר למובייל ומחשב */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
+    
+    /* הסתרת סקרולבר בתפריט צד במובייל למראה נקי */
+    .hide-scroll::-webkit-scrollbar { display: none; }
+    .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="md:flex-row flex-col">
+  
+  <div id="loader"><div class="spinner mb-4"></div><div class="text-sm font-bold text-gray-400">טוען נתונים...</div></div>
+  
+  <aside class="sidebar p-4 md:p-5 shrink-0 w-full md:w-[280px] h-auto md:h-full border-b md:border-b-0 md:border-l border-[#333]">
+    <h1 class="text-xl md:text-2xl font-black text-white mb-2 md:mb-6 border-b border-[#333] pb-2 md:pb-4 leading-tight flex justify-between items-center md:block">
+      <span>תיק השקעות</span>
+      <span style="color:var(--accent)" class="md:block">רגב ופלג</span>
+    </h1>
+    <div id="sidebar-assets" class="flex flex-row md:flex-col gap-3 overflow-x-auto md:overflow-y-auto pb-2 md:pb-0 hide-scroll snap-x"></div>
+  </aside>
+
+  <main class="main-content p-2 md:p-5 gap-3 md:gap-5">
+    <div id="view-overview" class="flex flex-col h-full gap-3 md:gap-5">
+      
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2 md:gap-4 shrink-0">
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4 border-b-blue-500">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">שווי נטו</div><div id="kpi-net" class="text-lg md:text-xl font-black text-white">₪0</div>
+        </div>
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4 border-b-gray-600">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">קרן ברוטו</div><div id="kpi-gross" class="text-lg md:text-xl font-black text-gray-300">₪0</div>
+        </div>
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4" id="kpi-roi-card">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">תשואה כוללת</div><div id="kpi-roi" class="text-lg md:text-xl font-black">0%</div>
+        </div>
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4 border-b-yellow-500">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">תשואה שנתית</div><div id="kpi-annual" class="text-lg md:text-xl font-black text-yellow-400">0%</div>
+        </div>
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4 border-b-purple-500">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">תשואה שבועית (נטו)</div><div id="kpi-weekly-pct" class="text-lg md:text-xl font-black">0%</div>
+        </div>
+        <div class="premium-card p-3 flex flex-col justify-center border-b-4 border-b-emerald-500">
+          <div class="text-[10px] font-bold text-gray-400 uppercase mb-1">רווח שבועי (נטו)</div><div id="kpi-weekly-profit" class="text-lg md:text-xl font-black text-emerald-400">₪0</div>
+        </div>
+      </div>
+
+      <div class="premium-card p-3 md:p-4 shrink-0 bg-[#15151a] flex flex-col gap-3 md:gap-4">
+         <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div class="font-bold text-gray-300 text-sm md:text-base">הפקדה וחלוקה חכמה:</div>
+            <div class="flex flex-col md:flex-row gap-2 md:gap-3 w-full md:w-auto">
+               <input type="text" id="calc-input" placeholder="הכנס סכום (₪)" 
+                      class="bg-[#0a0a0c] border border-[#333] text-white px-4 py-2 rounded w-full md:w-64 font-bold text-lg"
+                      oninput="formatInput(this)">
+               <button onclick="calculateDistribution()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-8 rounded transition w-full md:w-auto">חשב חלוקה</button>
+            </div>
+         </div>
+         <div id="calc-results" class="hidden grid grid-cols-2 md:grid-cols-5 gap-2 md:gap-3 border-t border-[#222] pt-3 md:pt-4"></div>
+      </div>
+
+      <div class="premium-card flex-1 p-3 md:p-4 flex flex-col overflow-hidden min-h-[400px] md:min-h-0">
+        <h3 class="text-xs md:text-sm font-bold text-gray-400 mb-2 border-b border-[#222] pb-2">התפלגות התיק ותשואה חודשית</h3>
+        <div id="treemap-container"></div>
+      </div>
+    </div>
+
+    <div id="view-detail" class="hidden flex-col h-full gap-3 md:gap-5">
+      <div class="premium-card p-4 md:p-6 shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center bg-gradient-to-l from-[#121215] to-[#1a1a22] gap-4 md:gap-0">
+        <div class="w-full md:w-auto">
+          <button onclick="showOverview()" class="text-xs md:text-sm font-bold text-blue-400 hover:text-blue-300 mb-2 bg-[#222] px-3 py-1 rounded inline-flex items-center"> &larr; חזור לסקירה </button>
+          <h2 id="detail-name" class="text-2xl md:text-4xl font-black text-white mt-1 md:mt-2 leading-tight">שם נכס</h2>
+          <div class="flex flex-wrap gap-3 md:gap-6 mt-3 text-xs md:text-sm font-bold bg-[#000] px-3 md:px-4 py-2 rounded border border-[#333]">
+             <span class="text-gray-400">שווי: <span id="detail-value" class="text-white">₪0</span></span>
+             <span class="text-gray-400">רווח (M): <span id="detail-total-profit">₪0</span></span>
+             <span class="text-gray-400">תשואה (O): <span id="detail-total-roi">0%</span></span>
+          </div>
+        </div>
+        <div class="flex gap-4 md:gap-6 border-t md:border-t-0 md:border-r border-[#333] pt-3 md:pt-0 pr-0 md:pr-6 text-center w-full md:w-auto justify-around md:justify-start">
+          <div><div class="text-[10px] md:text-xs text-gray-400 mb-1">שבועי</div><div id="detail-w-yield" class="font-black text-lg md:text-xl">0%</div></div>
+          <div><div class="text-[10px] md:text-xs text-gray-400 mb-1">חודשי</div><div id="detail-m-yield" class="font-black text-lg md:text-xl">0%</div></div>
+          <div><div class="text-[10px] md:text-xs text-gray-400 mb-1">שנתי</div><div id="detail-a-yield" class="font-black text-lg md:text-xl">0%</div></div>
+        </div>
+      </div>
+      <div class="premium-card flex-1 p-3 md:p-5 relative min-h-[300px] md:min-h-0"><div id="chart-container" class="w-full h-full"></div></div>
+    </div>
+  </main>
+  
+  <div id="tooltip" class="custom-tooltip"></div>
+  
+  <script>
+    let globalData = null, currentChart = null;
+    let recommendedBuys = {};
+    
+    document.addEventListener("DOMContentLoaded", () => { 
+      google.script.run.withSuccessHandler(init).getPortfolioData(); 
+    });
+    
+    const fmt = v => '₪' + Math.round(v).toLocaleString('en-US');
+    const fmtP = v => (v > 0 ? '+' : '') + parseFloat(v).toFixed(2) + '%';
+    const fmtDelta = v => (v > 0 ? '+' : '') + fmt(v);
+    const getColor = val => parseFloat(val) >= 0 ? 'var(--profit)' : 'var(--loss)';
+
+    function getTreemapColor(v) {
+      if (isNaN(v)) return '#444';
+      return v >= 3 ? '#00703c' : v > 0 ? '#00a35c' : v === 0 ? '#555555' : v > -3 ? '#b32424' : '#8a0000';
+    }
+
+    function init(data) {
+      globalData = data;
+      document.getElementById('loader').style.display = 'none';
+      
+      document.getElementById('kpi-net').innerText = fmt(data.kpis.netValue);
+      document.getElementById('kpi-gross').innerText = fmt(data.kpis.grossValue);
+      document.getElementById('kpi-roi').innerText = fmtP(data.kpis.totalRoiPct);
+      document.getElementById('kpi-roi').style.color = getColor(data.kpis.totalRoiPct);
+      document.getElementById('kpi-annual').innerText = fmtP(data.kpis.annualYieldPct);
+      document.getElementById('kpi-weekly-pct').innerText = fmtP(data.kpis.weeklyYieldPctNet);
+      document.getElementById('kpi-weekly-pct').style.color = getColor(data.kpis.weeklyYieldPctNet);
+      document.getElementById('kpi-weekly-profit').innerText = fmtDelta(data.kpis.weeklyProfitNet);
+      document.getElementById('kpi-weekly-profit').style.color = getColor(data.kpis.weeklyProfitNet);
+      
+      renderSidebar(); 
+      renderTree();
+    }
+
+    function formatInput(el) {
+      let val = el.value.replace(/\D/g, "");
+      el.value = val ? parseInt(val).toLocaleString() : "";
+    }
+
+    function calculateDistribution() {
+      let rawVal = document.getElementById('calc-input').value.replace(/,/g, "");
+      let investment = parseFloat(rawVal) || 0;
+      if (investment < 1000) { alert("מינימום 1,000 ₪"); return; }
+      let totalValue = globalData.kpis.netValue + investment;
+      let candidates = globalData.assets.filter(a => !a.name.toLowerCase().includes('bitcoin') && !a.name.includes('ביטקוין'))
+        .map(a => ({ ...a, gap: (totalValue * (a.targetPct / 100)) - a.netValue }))
+        .filter(a => a.gap > 0).sort((a,b) => b.gap - a.gap);
+
+      if (candidates.length === 0) { alert("התיק מאוזן."); return; }
+      let N = Math.min(5, candidates.length), results = [];
+      while (N > 0) {
+         let currentSubset = candidates.slice(0, N), totalGap = currentSubset.reduce((sum, a) => sum + a.gap, 0);
+         let valid = true; results = []; let remainingInvest = investment;
+         for (let i = 0; i < N; i++) {
+            let a = currentSubset[i], buyAmount = Math.round(((a.gap / totalGap) * investment) / 100) * 100;
+            if (i === N - 1) buyAmount = Math.max(0, Math.round(remainingInvest / 100) * 100);
+            if (buyAmount < 1000) { valid = false; break; }
+            results.push({ ...a, buyAmount: buyAmount }); remainingInvest -= buyAmount;
+         }
+         if (valid) break; N--;
+      }
+      recommendedBuys = {}; let html = "";
+      results.forEach(a => {
+         recommendedBuys[a.name] = a.buyAmount;
+         html += `<div class="bg-[#0a0a0c] p-3 rounded border border-[#333] shadow-md"><div class="text-[10px] text-gray-500 font-bold uppercase mb-1">${a.ticker || 'N/A'}</div><div class="text-sm font-bold text-white mb-1 truncate">${a.name}</div><div class="text-lg font-black text-emerald-400">${fmt(a.buyAmount)}</div></div>`;
+      });
+      document.getElementById('calc-results').innerHTML = html; document.getElementById('calc-results').classList.remove('hidden');
+      renderSidebar();
+    }
+
+    function renderSidebar() {
+      const container = document.getElementById('sidebar-assets'); container.innerHTML = '';
+      globalData.assets.sort((a,b) => b.netValue - a.netValue).forEach(a => {
+        const div = document.createElement('div');
+        // העיצוב מתאים למובייל (כרטיסיה אופקית) ולמחשב (רשימה)
+        div.className = "p-3 rounded bg-[#1a1a22] border border-[#333] flex flex-col md:flex-row justify-between items-start md:items-center cursor-pointer hover:bg-[#252530] transition-colors min-w-[160px] md:min-w-0 shrink-0 snap-center";
+        div.onclick = () => showDetail(a);
+        let rec = recommendedBuys[a.name];
+        let badge = rec ? `<div class="text-[10px] md:text-[11px] text-emerald-400 mt-1 font-bold">המלצה: ${fmt(rec)}</div>` : '';
+        div.innerHTML = `<div class="w-full"><div class="text-sm font-bold text-white truncate">${a.name}</div><div class="text-xs text-gray-500">${fmt(a.netValue)}</div>${badge}</div><div class="text-sm md:text-xs font-black mt-2 md:mt-0 w-full md:w-auto text-right md:text-left" style="color:${getColor(a.totalRoiPct)}">${fmtP(a.totalRoiPct)}</div>`;
+        container.appendChild(div);
+      });
+    }
+
+    function renderTree() {
+      const c = document.getElementById('treemap-container'); c.innerHTML = '';
+      const w = c.clientWidth, h = c.clientHeight; if (w === 0) return;
+      const root = d3.hierarchy({ children: globalData.assets.map(a => ({ name: a.name, value: Math.max(0, a.netValue), m: a.yields.monthly, raw: a })) }).sum(d => d.value);
+      d3.treemap().size([w, h]).paddingInner(2).round(true)(root);
+      const nodes = d3.select('#treemap-container').selectAll('.node').data(root.leaves()).enter().append('div').attr('class', 'node')
+        .style('left', d => d.x0+'px').style('top', d => d.y0+'px').style('width', d => Math.max(0, d.x1-d.x0)+'px').style('height', d => Math.max(0, d.y1-d.y0)+'px')
+        .style('background', d => getTreemapColor(d.data.m)).on('click', (e, d) => showDetail(d.data.raw));
+      
+      // הטקסט בתוך הריבועים מתאים גודל למובייל מול מחשב
+      nodes.html(d => `<div class="flex flex-col items-center justify-center w-full h-full p-1 text-center overflow-hidden"><div class="node-label text-[10px] md:text-sm truncate w-full">${d.data.name}</div><div class="node-value text-[9px] md:text-xs truncate w-full">${fmt(d.data.value)} | <span dir="ltr">${fmtP(d.data.m)}</span></div></div>`);
+    }
+
+    // מאזין לשינוי גודל מסך לרינדור מחדש של מפת העץ
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('view-overview').classList.contains('hidden') && globalData) renderTree();
+    });
+
+    function showOverview() { document.getElementById('view-detail').classList.add('hidden'); document.getElementById('view-overview').classList.remove('hidden'); setTimeout(renderTree, 50); }
+
+    function showDetail(a) {
+      document.getElementById('view-overview').classList.add('hidden'); document.getElementById('view-detail').classList.remove('hidden'); document.getElementById('view-detail').classList.add('flex');
+      document.getElementById('detail-name').innerText = a.name;
+      document.getElementById('detail-value').innerText = fmt(a.netValue);
+      
+      const profitEl = document.getElementById('detail-total-profit');
+      profitEl.innerText = fmtDelta(a.totalProfit);
+      profitEl.style.color = getColor(a.totalProfit);
+
+      const roiEl = document.getElementById('detail-total-roi');
+      roiEl.innerText = fmtP(a.totalRoiPct);
+      roiEl.style.color = getColor(a.totalRoiPct);
+
+      document.getElementById('detail-w-yield').innerText = fmtP(a.yields.weekly);
+      document.getElementById('detail-w-yield').style.color = getColor(a.yields.weekly);
+      document.getElementById('detail-m-yield').innerText = fmtP(a.yields.monthly);
+      document.getElementById('detail-m-yield').style.color = getColor(a.yields.monthly);
+      document.getElementById('detail-a-yield').innerText = fmtP(a.yields.annual);
+      document.getElementById('detail-a-yield').style.color = getColor(a.yields.annual);
+
+      if (currentChart) currentChart.destroy();
+      let txData = [], rateData = [];
+      a.transactions.forEach(t => { const ts = new Date(t.date).getTime(); txData.push([ts, t.amount]); rateData.push([ts, t.rate]); });
+      rateData.push([new Date().getTime(), a.currentPrice]);
+      
+      currentChart = new ApexCharts(document.querySelector("#chart-container"), {
+        series: [{ name: 'שער', type: 'line', data: rateData }, { name: 'רכישה (₪)', type: 'column', data: txData }],
+        chart: { height: '100%', type: 'line', toolbar: { show: false }, background: 'transparent' },
+        stroke: { width: [3, 0], curve: 'smooth' }, colors: ['#d4af37', '#00e676'],
+        xaxis: { type: 'datetime', labels: { style: { colors: '#888' } } },
+        yaxis: [{ labels: { style: { colors: '#d4af37' } } }, { opposite: true, labels: { style: { colors: '#00e676' } }, formatter: v => fmt(v) }],
+        theme: { mode: 'dark' }, grid: { borderColor: '#222', strokeDashArray: 3 }
+      });
+      currentChart.render();
+    }
+  </script>
+</body>
+</html>
